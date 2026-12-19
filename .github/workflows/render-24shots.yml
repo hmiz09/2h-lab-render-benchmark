@@ -1,0 +1,99 @@
+name: Render Greek Fire 2HLAB (24 Shots, Full 3D Three.js PBR)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'greek-fire/**'
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scene: 0,  name: shot_01a_muzzle,      frames: 114 }
+          - { scene: 1,  name: shot_01b_impact,      frames: 114 }
+          - { scene: 2,  name: shot_01c_wide,        frames: 129 }
+          - { scene: 3,  name: shot_02a_pour,        frames: 126 }
+          - { scene: 4,  name: shot_02b_cutaway,     frames: 144 }
+          - { scene: 5,  name: shot_02c_armor,       frames: 151 }
+          - { scene: 6,  name: shot_03a_city,        frames: 156 }
+          - { scene: 7,  name: shot_03b_battle,      frames: 144 }
+          - { scene: 8,  name: shot_03c_retreat,     frames: 128 }
+          - { scene: 9,  name: shot_04a_overview,    frames: 132 }
+          - { scene: 10, name: shot_04b_cauldron,    frames: 111 }
+          - { scene: 11, name: shot_04c_pump,        frames: 105 }
+          - { scene: 12, name: shot_04d_nozzle,      frames: 132 }
+          - { scene: 13, name: shot_05a_chambers,    frames: 159 }
+          - { scene: 14, name: shot_05b_tower,       frames: 168 }
+          - { scene: 15, name: shot_06a_oil_resin,   frames: 153 }
+          - { scene: 16, name: shot_06b_sulfur_lime, frames: 132 }
+          - { scene: 17, name: shot_06c_mystery,     frames: 129 }
+          - { scene: 18, name: shot_07a_ruins,       frames: 135 }
+          - { scene: 19, name: shot_07b_fracture,    frames: 129 }
+          - { scene: 20, name: shot_07c_burn,        frames: 118 }
+          - { scene: 21, name: shot_08a_ancient,     frames: 138 }
+          - { scene: 22, name: shot_08b_ww2,         frames: 132 }
+          - { scene: 23, name: shot_08c_compare,     frames: 137 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install puppeteer + Chrome + ffmpeg
+        run: |
+          npm install --no-audit --no-fund
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Render & encode ${{ matrix.name }}
+        run: |
+          echo "runner: $(nproc) vCPU, $(free -g | awk '/^Mem:/{print $2}') GB RAM"
+          time node greek-fire/render.js ${{ matrix.scene }} ${{ matrix.frames }} 0 1
+          IDX=$(( ${{ matrix.scene }} + 1 ))
+          COUNT=$(ls "footage/scene$IDX" | wc -l)
+          echo "${{ matrix.name }} (scene$IDX) frames: $COUNT"
+          test "$COUNT" -eq ${{ matrix.frames }}
+          mkdir -p clips
+          ffmpeg -v error -y -framerate 30 -i "footage/scene$IDX/frame_%04d.jpg" \
+            -vf "scale=in_range=full:out_range=tv,format=yuv420p" \
+            -c:v libx264 -crf 16 -preset medium \
+            -g 15 -keyint_min 15 \
+            -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+            -r 30 -an -movflags +faststart "clips/${{ matrix.name }}.mp4"
+          ls -lh "clips/${{ matrix.name }}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clip-${{ matrix.name }}
+          path: clips/${{ matrix.name }}.mp4
+          retention-days: 3
+
+  publish:
+    name: publish release greek-fire-24shots
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: clip-*
+          merge-multiple: true
+          path: clips
+      - name: Verify 24 MP4 clips & publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -lh clips/
+          COUNT=$(ls clips/*.mp4 | wc -l)
+          echo "Total clips: $COUNT"
+          test "$COUNT" -eq 24
+          gh release delete greek-fire-24shots -y 2>/dev/null || true
+          gh release create greek-fire-24shots clips/*.mp4 \
+            --title "Greek Fire 2HLAB Stage 1 (24-Shot Full 3D Three.js PBR)" \
+            --notes "24-shot parallel GitHub Actions render (1080x1920 @ 30fps, exact 3216 total clip frames locked to 106.800s Motlab Stage 2)"

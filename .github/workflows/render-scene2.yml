@@ -2,10 +2,6 @@ name: Render Scene 2 Only (shot_02_physics, 2 shards)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'greek-fire/**'
 
 permissions:
   contents: write

@@ -1,4 +1,4 @@
-// Offline-bundled Three.js PBR sharded cloud renderer + local preview mode.
+// Offline-bundled Three.js PBR sharded cloud renderer + local 24-shot preview mode.
 // Cloud usage:   node greek-fire/render.js <sceneIdx> <totalFrames> [shardIdx shardCount]
 // Preview usage: node greek-fire/render.js --preview
 const http = require('http');
@@ -16,7 +16,36 @@ const MIME = {
   '.jpg': 'image/jpeg',
 };
 
-const SHOT_FRAMES = [357, 421, 428, 480, 327, 414, 382, 407];
+const SHOT_FRAMES = [
+  114, 114, 129,
+  126, 144, 151,
+  156, 144, 128,
+  132, 111, 105, 132,
+  159, 168,
+  153, 132, 129,
+  135, 129, 118,
+  138, 132, 137,
+];
+const SHOT_LABELS = [
+  's01_01a', 's02_01b', 's03_01c',
+  's04_02a', 's05_02b', 's06_02c',
+  's07_03a', 's08_03b', 's09_03c',
+  's10_04a', 's11_04b', 's12_04c', 's13_04d',
+  's14_05a', 's15_05b',
+  's16_06a', 's17_06b', 's18_06c',
+  's19_07a', 's20_07b', 's21_07c',
+  's22_08a', 's23_08b', 's24_08c',
+];
+const SHOT_SAMPLE_U = [
+  0.58, 0.58, 0.62,
+  0.50, 0.55, 0.62,
+  0.50, 0.58, 0.62,
+  0.52, 0.58, 0.55, 0.64,
+  0.52, 0.65,
+  0.52, 0.52, 0.60,
+  0.50, 0.62, 0.62,
+  0.62, 0.62, 0.62,
+];
 const FPS = 30;
 const isPreview = process.argv.includes('--preview');
 
@@ -69,28 +98,20 @@ const server = http.createServer((req, res) => {
     const pDir = path.join(__dirname, 'preview_frames');
     fs.mkdirSync(pDir, { recursive: true });
     const durs = SHOT_FRAMES.map((f) => f / FPS);
-    const snaps = [
-      ['01_s1_close', 0, 1.2], ['02_s1_wide', 0, durs[0] * 0.72],
-      ['03_s2_pour', 1, 3.2], ['04_s2_spread', 1, durs[1] * 0.78],
-      ['05_s3_map', 2, durs[2] * 0.56],
-      ['06_s4_cauldron', 3, durs[3] * 0.22], ['07_s4_pump', 3, durs[3] * 0.50], ['08_s4_dragon', 3, durs[3] * 0.85],
-      ['09_s5_secret', 4, durs[4] * 0.85], ['10_s6_chem', 5, durs[5] * 0.55],
-      ['11_s7_lost', 6, durs[6] * 0.68], ['12_s8_modern', 7, durs[7] * 0.62],
-    ];
     const paths = [];
-    for (const [lbl, idx, sec] of snaps) {
+    for (let idx = 0; idx < SHOT_FRAMES.length; idx++) {
+      const sec = durs[idx] * SHOT_SAMPLE_U[idx];
       await page.evaluate((i, tt, d) => window.renderScene(i, tt, d), idx, sec, durs[idx]);
-      const outP = path.join(pDir, `${lbl}.png`);
+      const outP = path.join(pDir, `${SHOT_LABELS[idx]}.png`);
       await page.screenshot({ path: outP });
       paths.push(outP);
     }
     const sheetPath = path.join(__dirname, 'preview_contact_sheet.jpg');
     const inputs = paths.flatMap((p) => ['-i', p]);
-    const fc = paths.map((_, i) => `[${i}:v]scale=360:640[v${i}]`).join(';') + ';' +
-      paths.map((_, i) => `[v${i}]`).join('') +
-      'xstack=inputs=12:layout=0_0|w0_0|w0+w1_0|w0+w1+w2_0|0_h0|w0_h0|w0+w1_h0|w0+w1+w2_h0|0_h0+h4|w0_h0+h4|w0+w1_h0+h4|w0+w1+w2_h0+h4[out]';
-    execFileSync('ffmpeg', ['-y', ...inputs, '-filter_complex', fc, '-map', '[out]', '-q:v', '3', sheetPath, '-loglevel', 'error']);
-    console.log(`Saved ${sheetPath} | Console errors: ${errors.length}`);
+    const concat = paths.map((_, i) => `[${i}:v]`).join('');
+    const fc = `${concat}concat=n=24:v=1:a=0,scale=270:480,tile=6x4:padding=6:margin=6:color=0x090706[out]`;
+    execFileSync('ffmpeg', ['-y', ...inputs, '-filter_complex', fc, '-map', '[out]', '-frames:v', '1', '-q:v', '3', sheetPath, '-loglevel', 'error']);
+    console.log(`Saved ${sheetPath} (24 shots) | Console errors: ${errors.length}`);
     await browser.close(); server.close();
     process.exit(errors.length ? 1 : (boxOk ? 0 : 2));
   }
