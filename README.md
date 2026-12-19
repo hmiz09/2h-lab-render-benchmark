@@ -7,3 +7,10 @@ assemble meng-encode klip per scene.
 Baseline lokal (VM 4 vCPU, tanpa GPU, SwiftShader, berurutan):
 scene 1–7 = 192,7 + 119,9 + 142,5 + 116,8 + 160,6 + 161,3 + 157,8 detik
 = ±17,5 menit render + encode.
+
+## Hasil benchmark 2026-12-19 (run #2)
+- GitHub Actions: 14 job render paralel (runner 4 vCPU / 15 GB) + 1 job assemble.
+- Wall time total: **2 menit 52 detik** (queue + setup + render + assemble + upload).
+- Per-frame juga ±2,5× lebih cepat dari VM lokal (mis. scene 1: 0,20 vs 0,49 dtk/frame).
+- Klip hasil identik ukuran & durasinya dengan render lokal.
+- Kesimpulan: ±6–7× lebih cepat dari render berurutan di VM 4 vCPU tanpa GPU.
