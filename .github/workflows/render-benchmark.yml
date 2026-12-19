@@ -1,0 +1,72 @@
+name: Render benchmark (Three.js PBR, parallel shards)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  render:
+    name: scene ${{ matrix.scene }} shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scene: 0, dur: 13.22, shard: 0 }
+          - { scene: 0, dur: 13.22, shard: 1 }
+          - { scene: 1, dur: 15.36, shard: 0 }
+          - { scene: 1, dur: 15.36, shard: 1 }
+          - { scene: 2, dur: 19.44, shard: 0 }
+          - { scene: 2, dur: 19.44, shard: 1 }
+          - { scene: 3, dur: 14.61, shard: 0 }
+          - { scene: 3, dur: 14.61, shard: 1 }
+          - { scene: 4, dur: 13.97, shard: 0 }
+          - { scene: 4, dur: 13.97, shard: 1 }
+          - { scene: 5, dur: 13.90, shard: 0 }
+          - { scene: 5, dur: 13.90, shard: 1 }
+          - { scene: 6, dur: 11.79, shard: 0 }
+          - { scene: 6, dur: 11.79, shard: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install puppeteer + Chrome
+        run: npm install --no-audit --no-fund
+      - name: Render shard
+        run: |
+          echo "runner: $(nproc) vCPU, $(free -g | awk '/^Mem:/{print $2}') GB RAM"
+          time node three/render.js ${{ matrix.scene }} ${{ matrix.dur }} ${{ matrix.shard }} 2
+          ls footage/scene$(( ${{ matrix.scene }} + 1 )) | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-scene${{ matrix.scene }}-shard${{ matrix.shard }}
+          path: footage/
+          retention-days: 3
+
+  assemble:
+    name: assemble clips
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: footage
+      - name: Encode clips
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          mkdir -p clips
+          for i in 1 2 3 4 5 6 7; do
+            echo "scene$i frames: $(ls footage/scene$i | wc -l)"
+            ffmpeg -v error -y -framerate 30 -i footage/scene$i/frame_%04d.jpg -c:v libx264 -pix_fmt yuv420p -crf 17 -preset medium -r 30 clips/clip$i.mp4
+          done
+          ls -lh clips/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: clips/
+          retention-days: 7
