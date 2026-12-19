@@ -71,7 +71,7 @@ const server = http.createServer((req, res) => {
     const durs = SHOT_FRAMES.map((f) => f / FPS);
     const snaps = [
       ['01_s1_close', 0, 1.2], ['02_s1_wide', 0, durs[0] * 0.72],
-      ['03_s2_pour', 1, 2.4], ['04_s2_spread', 1, durs[1] * 0.74],
+      ['03_s2_pour', 1, 3.2], ['04_s2_spread', 1, durs[1] * 0.78],
       ['05_s3_map', 2, durs[2] * 0.56],
       ['06_s4_cauldron', 3, durs[3] * 0.22], ['07_s4_pump', 3, durs[3] * 0.50], ['08_s4_dragon', 3, durs[3] * 0.85],
       ['09_s5_secret', 4, durs[4] * 0.85], ['10_s6_chem', 5, durs[5] * 0.55],

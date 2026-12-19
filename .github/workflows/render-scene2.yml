@@ -1,0 +1,69 @@
+name: Render Scene 2 Only (shot_02_physics, 2 shards)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'greek-fire/**'
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    name: shot_02_physics shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install puppeteer + Chrome
+        run: npm install --no-audit --no-fund
+      - name: Render Scene 2 shard
+        run: |
+          echo "runner: $(nproc) vCPU, $(free -g | awk '/^Mem:/{print $2}') GB RAM"
+          time node greek-fire/render.js 1 421 ${{ matrix.shard }} 2
+          ls footage/scene2 | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s2-frames-${{ matrix.shard }}
+          path: footage/scene2/
+          retention-days: 3
+
+  assemble:
+    name: encode & update shot_02_physics release asset
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: s2-frames-*
+          merge-multiple: true
+          path: footage/scene2
+      - name: Encode shot_02_physics.mp4 (1080x1920 @ 30fps, 421 frames)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          mkdir -p clips
+          COUNT=$(ls footage/scene2 | wc -l)
+          echo "shot_02_physics (scene2) frames: $COUNT"
+          test "$COUNT" -eq 421
+          ffmpeg -v error -y -framerate 30 -i "footage/scene2/frame_%04d.jpg" \
+            -vf "scale=in_range=full:out_range=tv,format=yuv420p" \
+            -c:v libx264 -crf 16 -preset medium \
+            -g 15 -keyint_min 15 \
+            -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+            -r 30 -an -movflags +faststart "clips/shot_02_physics.mp4"
+          ls -lh clips/shot_02_physics.mp4
+      - name: Update Release asset shot_02_physics.mp4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload greek-fire-clips clips/shot_02_physics.mp4 --clobber

@@ -2,8 +2,6 @@ name: Render Greek Fire 2HLAB (Full 3D Three.js PBR, 16 shards)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: write

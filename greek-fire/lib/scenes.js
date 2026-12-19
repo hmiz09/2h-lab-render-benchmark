@@ -7,6 +7,9 @@ import {
   createSurfaceFireWall,
   createFloatingOilPatch3D,
   createAmbientParticles,
+  createPouringWaterStream3D,
+  createCutawayWaterVolume3D,
+  createOilSmokePlume,
   makeRadialTex,
 } from './shaders.js';
 import {
@@ -67,27 +70,55 @@ export function buildGreekFireScenes(scene) {
   s0.add(s0FireL, s0Sun, new THREE.HemisphereLight(0x88a8cc, 0x221810, 0.95));
 
   // =========================================================================
-  // SCENE 1: PHYSICS — Underwater Aquarium Cutaway, Klivanion & Davit Bucket
+  // SCENE 1: PHYSICS — Realistic Water Pour, Oil Splash & Clinging Armor Fire
   // =========================================================================
   const s1 = new THREE.Group(); scene.add(s1);
-  s1.add(createSkyDome(0x0d1f30, 0x2f4354, 0xa87c5a, new THREE.Vector3(-0.4, 0.18, -0.9), 0xffd2a0));
+  s1.add(createSkyDome(0x0c1b2a, 0x2a3b48, 0xa8764a, new THREE.Vector3(-0.4, 0.16, -0.9), 0xffcb92));
   const s1Rig = createWaterlineAquariumRig3D(mats); s1.add(s1Rig.group);
-  const s1Oil = createFloatingOilPatch3D(1.50); s1Oil.mesh.position.set(-0.42, 0.015, 0.14); s1.add(s1Oil.mesh);
-  const s1FireMain = createSurfaceFireWall(2.05, 0.92, 222); s1FireMain.group.position.set(-0.32, -0.04, 0.18); s1.add(s1FireMain.group);
-  const s1FireCling = createSurfaceFireWall(1.02, 0.72, 255); s1FireCling.group.position.set(0.46, 0.24, 0.34); s1.add(s1FireCling.group);
-  const s1Bubbles = createAmbientParticles(38, 0x8fd6f2, 288, [5.5, 1.9, 0.8]); s1Bubbles.group.position.set(-0.4, -1.7, 0.2); s1.add(s1Bubbles.group);
+  const s1Cutaway = createCutawayWaterVolume3D({ width: 9.8, depth: 3.6, height: 2.25 }); s1.add(s1Cutaway.group);
 
-  const dropTex = makeRadialTex([[0.0, 'rgba(220,248,255,0.96)'], [0.45, 'rgba(95,188,228,0.75)'], [1.0, 'rgba(30,90,120,0.0)']]);
-  const s1Drops = [];
-  for (let i = 0; i < 62; i++) {
-    const sm = new THREE.SpriteMaterial({ map: dropTex, transparent: true, depthWrite: false });
+  // Flowing glossy pouring water stream + splash crown + concentric ripple rings
+  const s1WaterStream = createPouringWaterStream3D(245); s1.add(s1WaterStream.group);
+  const s1ImpactPt = new THREE.Vector3(-0.28, 0.02, 0.16);
+
+  // Floating burning oil patch spreading rightward across wavy water toward oak hull
+  const s1Oil = createFloatingOilPatch3D(1.55); s1Oil.mesh.position.set(-0.28, 0.03, 0.16); s1.add(s1Oil.mesh);
+  const s1FireWater = createSurfaceFireWall(2.15, 0.96, 222); s1FireWater.group.position.set(-0.22, -0.02, 0.22); s1.add(s1FireWater.group);
+
+  // Clinging flames licking directly UP the oak hull planks
+  const s1FireHull = createSurfaceFireWall(1.05, 0.88, 255); s1FireHull.group.position.set(0.62, 0.04, 0.30); s1.add(s1FireHull.group);
+
+  // Intense clinging flames burning DIRECTLY ON & RISING OFF the bronze klivanion armor & pauldron!
+  const s1FireArmor = createSurfaceFireWall(1.18, 1.08, 266); s1FireArmor.group.position.set(1.06, 0.56, 0.58); s1.add(s1FireArmor.group);
+  const s1FirePauldron = createSurfaceFireWall(0.68, 0.62, 277); s1FirePauldron.group.position.set(0.84, 1.08, 0.54); s1.add(s1FirePauldron.group);
+
+  // Dark rising oily combustion smoke curling up from burning armor & hull
+  const s1Smoke = createOilSmokePlume(24, 295, 1.25, 1.85); s1Smoke.group.position.set(0.88, 0.95, 0.42); s1.add(s1Smoke.group);
+
+  // Parabolic splashing incandescent burning oil droplets arcing from water -> hull & armor!
+  const splashTex = makeRadialTex([[0.0, 'rgba(255,244,195,1.0)'], [0.38, 'rgba(255,132,32,0.92)'], [1.0, 'rgba(180,42,0,0.0)']]);
+  const s1OilSplash = [];
+  for (let i = 0; i < 18; i++) {
+    const sm = new THREE.SpriteMaterial({ map: splashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     const sp = new THREE.Sprite(sm); s1.add(sp);
-    s1Drops.push({ sp, sm, phase: hash(201 + i * 3.7), ox: (hash(201 + i * 7.3) - 0.5) * 0.14 });
+    s1OilSplash.push({
+      sp, sm,
+      phase: hash(240 + i * 3.7),
+      speed: 0.92 + hash(240 + i * 5.3) * 0.42,
+      tx: lerp(0.62, 1.38, hash(240 + i * 7.9)),
+      ty: lerp(0.32, 1.32, hash(240 + i * 11.3)),
+      tz: lerp(0.28, 0.58, hash(240 + i * 13.7)),
+      arcH: 0.45 + hash(240 + i * 17.1) * 0.65,
+      size: 0.08 + hash(240 + i * 19.3) * 0.075,
+    });
   }
-  const s1FireL = new THREE.PointLight(0xff7e26, 14, 14, 1.2); s1FireL.position.set(0.1, 0.85, 1.9);
-  const s1WaterL = new THREE.PointLight(0x5ba4cf, 8, 12, 1.2); s1WaterL.position.set(-0.5, -1.4, 2.2);
+
+  const s1Bubbles = createAmbientParticles(36, 0x8fd6f2, 288, [5.5, 1.9, 0.8]); s1Bubbles.group.position.set(-0.4, -1.7, 0.2); s1.add(s1Bubbles.group);
+  const s1FireL = new THREE.PointLight(0xff7e26, 13, 14, 1.2); s1FireL.position.set(-0.1, 0.85, 1.9);
+  const s1ArmorFireL = new THREE.PointLight(0xff8424, 0, 7.5, 1.3); s1ArmorFireL.position.set(0.95, 1.05, 1.25);
+  const s1WaterL = new THREE.PointLight(0x5ba4cf, 7, 12, 1.2); s1WaterL.position.set(-0.6, -1.4, 2.2);
   const s1Key = new THREE.DirectionalLight(0xffe0be, 1.65); s1Key.position.set(-4, 6, 6); s1Key.castShadow = true;
-  s1.add(s1FireL, s1WaterL, s1Key, new THREE.HemisphereLight(0xa0c8e8, 0x16242e, 0.92));
+  s1.add(s1FireL, s1ArmorFireL, s1WaterL, s1Key, new THREE.HemisphereLight(0xa0c8e8, 0x16242e, 0.90));
 
   // =========================================================================
   // SCENE 2: SIEGE — Full 3D Aerial Constantinople City + Open-Water Fleet
@@ -225,29 +256,67 @@ export function buildGreekFireScenes(scene) {
       s0Ocean.update(t, camera, tmpFire, tmpImp, jp * 0.42, 1.0);
     } else if (idx === 1) {
       scene.background = new THREE.Color('#0c1a26');
-      scene.fog = new THREE.FogExp2(0x0d1f2e, 0.02);
-      const pour = smoothstep(0.55, 1.35, t) * (1 - smoothstep(5.6, 6.5, t));
+      scene.fog = new THREE.FogExp2(0x0d1f2e, 0.018);
+
+      const pour = smoothstep(0.55, 1.30, t) * (1 - smoothstep(5.8, 6.6, t));
       s1Rig.bucketPivot.rotation.z = lerp(0.08, -0.82, pour);
-      s1Rig.group.updateMatrixWorld(true); s1Rig.bucketLipNode.getWorldPosition(tmpLip);
-      for (let i = 0; i < s1Drops.length; i++) {
-        const d = s1Drops[i], cyc = (t * 1.55 + d.phase) % 1.0;
-        d.sp.visible = pour > 0.10;
+      s1Rig.group.updateMatrixWorld(true);
+      s1Rig.bucketLipNode.getWorldPosition(tmpLip);
+
+      // Continuous glossy curved water stream + splash crown + ripple rings
+      s1WaterStream.update(t, tmpLip, s1ImpactPt, pour);
+
+      // Parabolic burning oil droplets splashing FROM water impact ONTO hull & bronze klivanion armor!
+      const splashActive = smoothstep(1.3, 2.1, t) * (1 - smoothstep(6.2, 7.2, t));
+      for (let i = 0; i < s1OilSplash.length; i++) {
+        const d = s1OilSplash[i];
+        d.sp.visible = splashActive > 0.04;
         if (d.sp.visible) {
-          d.sp.position.set(lerp(tmpLip.x, -0.34, cyc) + d.ox, lerp(tmpLip.y, 0.02, cyc * cyc), tmpLip.z);
-          const sc = 0.07 + 0.055 * Math.sin(cyc * Math.PI);
-          d.sp.scale.set(sc * 0.72, sc * 1.48, 1); d.sm.opacity = (1 - cyc * 0.35) * pour * 0.88;
+          const cyc = (t * d.speed + d.phase) % 1.0;
+          const sx = lerp(s1ImpactPt.x, d.tx, cyc);
+          const sy = lerp(s1ImpactPt.y + 0.04, d.ty, cyc) + Math.sin(cyc * Math.PI) * d.arcH;
+          const sz = lerp(s1ImpactPt.z, d.tz, cyc);
+          d.sp.position.set(sx, sy, sz);
+          const sc = d.size * (1.25 - cyc * 0.45);
+          d.sp.scale.set(sc * 1.35, sc * 0.95, 1);
+          d.sm.opacity = Math.sin(cyc * Math.PI) * 0.95 * splashActive;
         }
       }
-      for (let i = 0; i < s1Rig.kelps.length; i++) s1Rig.kelps[i].rotation.z = Math.sin(t * 1.6 + i) * 0.10;
-      const spread = smoothstep(1.4, 8.2, t);
-      s1Oil.update(t, lerp(0.24, 0.92, easeOut(spread)), pour);
-      s1FireMain.update(t, lerp(0.62, 0.95, spread), lerp(0.72, 1.30, easeOut(spread)));
-      s1FireCling.update(t, smoothstep(2.6, 5.2, t) * 0.86, 1.0);
-      s1Bubbles.update(t, 0.75);
-      s1FireL.intensity = 11 + spread * 5 + Math.sin(t * 17) * 1.8;
+
+      // Gently swaying multi-blade underwater kelp fronds
+      for (let i = 0; i < s1Rig.kelps.length; i++) {
+        s1Rig.kelps[i].rotation.z = Math.sin(t * 1.45 + i * 0.9) * 0.14;
+      }
+
+      const spread = smoothstep(1.3, 7.8, t);
+      const hullIgnite = smoothstep(2.0, 4.2, t);
+      const armorIgnite = smoothstep(2.8, 5.6, t);
+
+      // Opaque charred glowing ember patches clinging tight to hull & bronze scales!
+      for (let i = 0; i < s1Rig.oilDrips.length; i++) {
+        const dr = s1Rig.oilDrips[i];
+        const ig = i < 2 ? hullIgnite : armorIgnite;
+        dr.mesh.visible = ig > 0.08;
+        dr.mat.emissiveIntensity = ig * (1.7 + 0.6 * Math.sin(t * 19 + i * 2.1));
+        const sc = lerp(0.15, 1.05, ig);
+        dr.mesh.scale.set(dr.baseRx * sc, dr.baseRy * sc, 0.018 * sc);
+      }
+
+      s1Cutaway.update(t, new THREE.Vector3(lerp(-0.34, 0.35, spread), 0.05, 0.16), 0.58 + spread * 0.55);
+      s1Oil.update(t, lerp(0.24, 0.94, easeOut(spread)), pour);
+      s1FireWater.update(t, lerp(0.62, 0.96, spread), lerp(0.72, 1.32, easeOut(spread)));
+      s1FireHull.update(t, hullIgnite * 0.94, lerp(0.68, 1.08, hullIgnite));
+      s1FireArmor.update(t, armorIgnite * 0.98, lerp(0.62, 1.06, armorIgnite));
+      s1FirePauldron.update(t, smoothstep(3.4, 6.2, t) * 0.88, 1.0);
+      s1Smoke.update(t, Math.max(hullIgnite * 0.55, armorIgnite * 0.95));
+      s1Bubbles.update(t, 0.72);
+
+      s1FireL.intensity = 10 + spread * 4 + Math.sin(t * 17) * 1.6;
+      s1ArmorFireL.intensity = armorIgnite * (16 + Math.sin(t * 21) * 3.2);
+
       camera.fov = 39; camera.updateProjectionMatrix();
-      camera.position.set(lerp(-0.22, 0.18, easeInOut(u)), lerp(0.55, 0.38, u), lerp(8.35, 7.65, u));
-      camera.lookAt(lerp(0.05, 0.18, u), 0.12, 0);
+      camera.position.set(lerp(-0.18, 0.30, easeInOut(u)), lerp(0.52, 0.40, u), lerp(8.75, 7.95, u));
+      camera.lookAt(lerp(0.08, 0.36, u), 0.18, 0);
     } else if (idx === 2) {
       scene.background = new THREE.Color('#132838');
       scene.fog = new THREE.FogExp2(0x1a3345, 0.015);

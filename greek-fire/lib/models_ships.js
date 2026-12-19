@@ -451,110 +451,326 @@ export function createMiniWarship3D(mats, isByzantine = true) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Shot 2: Full 3D Underwater Aquarium, Sea Bastion, Hull, Klivanion & Davit Bucket
+// 6. Shot 2: Cinema-Realistic Waterline Cutaway, Clinker Hull, Anatomical
+//    Bronze Klivanion Armor, Shield, Clinging Molten Oil Drips & Davit Bucket
 // ---------------------------------------------------------------------------
 export function createWaterlineAquariumRig3D(mats) {
   const root = new THREE.Group();
 
-  // Sandy seafloor + natural mossy seafloor boulders + swaying kelp (zero brick texture on rocks!)
-  const floor = sh(new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.3, 4.2), mats.sand));
-  floor.position.set(0, -2.35, -0.4); root.add(floor);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x3b484c, roughness: 0.96, metalness: 0.02 });
-  for (let i = 0; i < 8; i++) {
-    const rk = sh(new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + hash(i) * 0.22, 1), rockMat));
-    rk.scale.set(1.25, 0.72, 1.0);
-    rk.position.set(-2.4 + i * 0.65, -2.14, -0.8 + (i % 2) * 0.6); root.add(rk);
+  // Distant atmospheric Mediterranean harbor sea & dusk seawall silhouette
+  const farSea = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 10),
+    new THREE.MeshBasicMaterial({ color: 0x102736, side: THREE.DoubleSide })
+  );
+  farSea.rotation.x = -Math.PI / 2;
+  farSea.position.set(0, -0.05, -7.0);
+  root.add(farSea);
+
+  const farWallMat = mats.byzWall.clone();
+  farWallMat.color = new THREE.Color(0x8a7d6c);
+  farWallMat.roughness = 0.95;
+  const farWall = new THREE.Mesh(
+    beveledBox(24, 0.78, 0.6, 0.03),
+    farWallMat
+  );
+  farWall.position.set(0, 0.28, -11.5);
+  root.add(farWall);
+  for (let i = -4; i <= 4; i++) {
+    const tw = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.25 + (i % 2 === 0 ? 0.28 : 0), 0.75), farWallMat);
+    tw.position.set(i * 2.8, 0.46, -11.4);
+    root.add(tw);
   }
-  const kelps = [];
-  for (let i = 0; i < 6; i++) {
-    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 1.25 + (i % 3) * 0.35, 6), mats.moss);
-    st.position.set(-2.2 + i * 0.55, -1.6, -1.0); root.add(st); kelps.push(st);
-  }
 
-  // Translucent cerulean underwater volume (y = -2.2 .. 0.0)
-  const waterBox = new THREE.Mesh(new THREE.BoxGeometry(9.5, 2.2, 3.6), new THREE.MeshPhysicalMaterial({
-    color: 0x0f4d6e, emissive: 0x062030, emissiveIntensity: 0.32,
-    roughness: 0.14, transparent: true, opacity: 0.58, depthWrite: false,
-  }));
-  waterBox.position.set(0, -1.1, -0.4); root.add(waterBox);
+  // Sandy seafloor + WATERTIGHT jagged mossy volcanic boulders (continuous 3D trig displacement!)
+  const floor = sh(new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.35, 4.4), mats.sand));
+  floor.position.set(0, -2.38, -0.4);
+  root.add(floor);
 
-  // Bright meniscus shimmer strip at y = 0
-  const men = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 0.07), new THREE.MeshBasicMaterial({ color: 0x92dcf8, transparent: true, opacity: 0.72, depthWrite: false }));
-  men.position.set(0, 0.0, 1.41); root.add(men);
-
-  // Full-depth oak ship hull wall on the right (y = -2.1 .. +1.72)
-  const hullG = new THREE.Group(); hullG.position.set(1.38, 0, -0.05);
-  const lowHull = sh(new THREE.Mesh(beveledBox(1.82, 2.15, 0.48, 0.03), mats.wetOak)); lowHull.position.y = -1.08; hullG.add(lowHull);
-  const upHull = sh(new THREE.Mesh(beveledBox(1.86, 1.72, 0.50, 0.03), mats.oak)); upHull.position.y = 0.86; hullG.add(upHull);
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x2c3c40, roughness: 0.94, metalness: 0.04 });
   for (let i = 0; i < 9; i++) {
-    const py = -1.85 + i * 0.42;
-    const str = sh(new THREE.Mesh(new THREE.BoxGeometry(1.90, 0.055, 0.54), py < 0 ? mats.wetOak : mats.darkOak));
-    str.position.y = py; hullG.add(str);
-  }
-  const rail = sh(new THREE.Mesh(beveledBox(1.98, 0.14, 0.62, 0.025), mats.darkOak)); rail.position.y = 1.74; hullG.add(rail);
-  for (let i = 0; i < 28; i++) {
-    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.035 + hash(20 + i) * 0.032, 0), mats.barnacle);
-    b.position.set(-0.82 + hash(30 + i) * 1.5, -0.18 - hash(40 + i) * 1.65, 0.25); hullG.add(b);
+    const rGeo = new THREE.SphereGeometry(0.28 + hash(i * 3.1) * 0.20, 14, 10);
+    const rp = rGeo.attributes.position;
+    for (let v = 0; v < rp.count; v++) {
+      const vx = rp.getX(v), vy = rp.getY(v), vz = rp.getZ(v);
+      const disp = 0.84 + 0.22 * Math.sin(vx * 7.5 + i * 2.1) * Math.cos(vz * 6.8 - i * 1.4) + 0.10 * Math.sin(vy * 9.0 + vx * 5.0);
+      rp.setXYZ(v, vx * disp * 1.32, vy * disp * 0.58, vz * disp);
+    }
+    rGeo.computeVertexNormals();
+    const rk = sh(new THREE.Mesh(rGeo, rockMat));
+    rk.position.set(-2.65 + i * 0.62, -2.18, -0.95 + (i % 3) * 0.50);
+    rk.rotation.y = hash(i * 11) * Math.PI;
+    root.add(rk);
   }
 
-  // Physically mounted Byzantine Klivanion bronze lamellar armor on deck rail
-  const armor = new THREE.Group(); armor.position.set(-0.24, 0.98, 0.30);
-  const peg = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.18, 10), mats.darkOak));
-  peg.rotation.x = Math.PI / 2; peg.position.set(0, 0.52, -0.05); armor.add(peg);
-  const strap = sh(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.04), mats.leather)); strap.position.set(0, 0.44, -0.02); armor.add(strap);
-  const torso = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.72, 16, 1, false, -Math.PI * 0.45, Math.PI * 0.9), mats.leather));
-  torso.scale.set(1, 1, 0.65); torso.position.y = 0.04; armor.add(torso);
-  for (let row = 0; row < 6; row++) {
-    const ry = 0.30 - row * 0.11, rad = lerp(0.295, 0.255, row / 5);
-    for (let s = 0; s < 9; s++) {
-      const a = lerp(-0.95, 0.95, s / 8);
-      const pl = sh(new THREE.Mesh(beveledBox(0.072, 0.098, 0.024, 0.008, 1), row % 2 === 0 ? mats.bronze : mats.gildedBronze));
-      pl.position.set(Math.sin(a) * rad, ry, Math.cos(a) * rad * 0.62);
-      pl.rotation.y = a; pl.rotation.x = -0.10; armor.add(pl);
+  // Multi-blade curved swaying 3D kelp fronds (zero straight teal sticks!)
+  const kelpMat = new THREE.MeshStandardMaterial({ color: 0x244a3b, roughness: 0.88, side: THREE.DoubleSide });
+  const kelps = [];
+  for (let i = 0; i < 7; i++) {
+    const kGroup = new THREE.Group();
+    const kx = -2.55 + i * 0.52;
+    const kz = -1.15 + (i % 2) * 0.55;
+    kGroup.position.set(kx, -2.20, kz);
+    for (let b = 0; b < 3; b++) {
+      const bh = 1.05 + hash(i * 13 + b * 7) * 0.75;
+      const bGeo = new THREE.PlaneGeometry(0.11, bh, 2, 12);
+      bGeo.translate(0, bh * 0.5, 0);
+      const bp = bGeo.attributes.position;
+      for (let v = 0; v < bp.count; v++) {
+        const y = bp.getY(v), u = y / bh;
+        const taper = Math.sin(Math.min(1, u * 1.08) * Math.PI * 0.88);
+        const edgeX = bp.getX(v) * (0.28 + taper * 0.95);
+        const curlX = Math.sin(u * 4.5 + b) * 0.14 * u;
+        const curlZ = Math.cos(u * 3.8 + b) * 0.08 * u;
+        bp.setXYZ(v, edgeX + curlX, y, curlZ);
+      }
+      bGeo.computeVertexNormals();
+      const blade = new THREE.Mesh(bGeo, kelpMat);
+      blade.rotation.y = b * 1.1 + i * 0.5;
+      blade.position.set((b - 1) * 0.05, 0, (b - 1) * 0.03);
+      kGroup.add(blade);
+    }
+    root.add(kGroup);
+    kelps.push(kGroup);
+  }
+
+  // Right Ship Hull: Curved Overlapping Clinker Oak Strakes (y = -2.15 .. +1.76)
+  const hullG = new THREE.Group();
+  hullG.position.set(1.42, 0, -0.05);
+
+  const hullCoreLow = sh(new THREE.Mesh(beveledBox(1.88, 2.15, 0.44, 0.025), mats.wetOak));
+  hullCoreLow.position.y = -1.08;
+  hullG.add(hullCoreLow);
+
+  const hullCoreUp = sh(new THREE.Mesh(beveledBox(1.92, 1.72, 0.46, 0.025), mats.oak));
+  hullCoreUp.position.y = 0.86;
+  hullG.add(hullCoreUp);
+
+  // 10 overlapping clinker oak strake planks creating real horizontal shadow grooves
+  for (let i = 0; i < 10; i++) {
+    const py = -1.92 + i * 0.38;
+    const isWet = py < 0.05;
+    const plank = sh(new THREE.Mesh(beveledBox(1.96, 0.36, 0.09, 0.015), isWet ? mats.wetOak : (i % 2 === 0 ? mats.oak : mats.darkOak)));
+    plank.position.set(0, py, 0.24);
+    plank.rotation.x = 0.055; // classic clinker lap angle
+    hullG.add(plank);
+  }
+  // Vertical hull structural timber knee posts & iron bolt plates
+  for (const px of [-0.90, 0.90]) {
+    const post = sh(new THREE.Mesh(beveledBox(0.11, 3.85, 0.14, 0.015), mats.darkOak));
+    post.position.set(px, -0.18, 0.28);
+    hullG.add(post);
+  }
+  // Top carved bulwark gunwale rail + mooring cleat + coiled rope
+  const rail = sh(new THREE.Mesh(beveledBox(2.04, 0.16, 0.64, 0.025), mats.darkOak));
+  rail.position.y = 1.76;
+  hullG.add(rail);
+  const cleat = sh(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.09), mats.iron));
+  cleat.position.set(-0.62, 1.88, 0.18);
+  hullG.add(cleat);
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 8, 18), mats.rope);
+  coil.rotation.x = Math.PI / 2;
+  coil.position.set(-0.62, 1.86, -0.05);
+  hullG.add(coil);
+
+  // Subtle green-brown mossy waterline algae band right below y = 0
+  const algaeBand = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.94, 0.36),
+    new THREE.MeshBasicMaterial({ color: 0x2a4534, transparent: true, opacity: 0.44, depthWrite: false })
+  );
+  algaeBand.position.set(0, -0.20, 0.295);
+  hullG.add(algaeBand);
+
+  // Natural clustered barnacle & mussel colonies hugging the waterline (NOT uniform polka dots!)
+  const musselMat = new THREE.MeshStandardMaterial({ color: 0x242830, roughness: 0.55, metalness: 0.18 });
+  const clusterCenters = [[-0.68, -0.16], [-0.35, -0.28], [0.12, -0.18], [0.55, -0.34], [-0.52, -0.68], [0.28, -0.62]];
+  for (let c = 0; c < clusterCenters.length; c++) {
+    const [cx, cy] = clusterCenters[c];
+    for (let m = 0; m < 6; m++) {
+      const mx = cx + (hash(c * 17 + m * 3.1) - 0.5) * 0.22;
+      const my = cy + (hash(c * 23 + m * 5.7) - 0.5) * 0.16;
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.026 + hash(c * 9 + m) * 0.024, 0), m % 2 === 0 ? mats.barnacle : musselMat);
+      b.scale.set(1.0, 0.9, 0.55);
+      b.position.set(mx, my, 0.295);
+      hullG.add(b);
     }
   }
-  for (const side of [-1, 1]) {
-    const paul = sh(new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.gildedBronze));
-    paul.position.set(side * 0.275, 0.34, 0.04); paul.rotation.z = -side * 0.42; paul.scale.set(0.95, 0.85, 0.90); armor.add(paul);
+
+  // Anatomically Sculpted V-Tapered Byzantine Klivanion Lamellar Bronze Armor!
+  const armor = new THREE.Group();
+  armor.position.set(-0.34, 0.94, 0.36);
+
+  // Wooden rack mount peg & heavy leather suspension strap
+  const peg = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 0.22, 10), mats.darkOak));
+  peg.rotation.x = Math.PI / 2;
+  peg.position.set(0, 0.56, -0.06);
+  armor.add(peg);
+  const yoke = sh(new THREE.Mesh(beveledBox(0.54, 0.08, 0.12, 0.02), mats.leather));
+  yoke.position.set(0, 0.44, -0.01);
+  armor.add(yoke);
+
+  // V-tapered anatomical torso backing (narrow waist -> broad chest!)
+  const torsoPts = [
+    new THREE.Vector2(0.00, -0.34),
+    new THREE.Vector2(0.22, -0.32),
+    new THREE.Vector2(0.20, -0.10),
+    new THREE.Vector2(0.26,  0.14),
+    new THREE.Vector2(0.30,  0.34),
+    new THREE.Vector2(0.22,  0.42),
+    new THREE.Vector2(0.11,  0.44),
+  ];
+  const torsoGeo = new THREE.LatheGeometry(torsoPts, 24, -Math.PI * 0.5, Math.PI);
+  const torso = sh(new THREE.Mesh(torsoGeo, mats.leather));
+  torso.scale.set(1.05, 1.0, 0.62);
+  armor.add(torso);
+
+  // 7 curved overlapping lamellar bronze scale rows following anatomical chest taper
+  const rowWidths = [0.295, 0.282, 0.258, 0.228, 0.214, 0.220, 0.232];
+  for (let row = 0; row < 7; row++) {
+    const ry = 0.31 - row * 0.095;
+    const rad = rowWidths[row];
+    const scaleCount = row <= 2 ? 10 : 8;
+    for (let s = 0; s < scaleCount; s++) {
+      const a = lerp(-1.12, 1.12, s / (scaleCount - 1));
+      const plateMat = (row + s) % 2 === 0 ? mats.gildedBronze : mats.bronze;
+      const pl = sh(new THREE.Mesh(beveledBox(0.068, 0.098, 0.022, 0.007, 1), plateMat));
+      pl.position.set(Math.sin(a) * rad * 1.04, ry, Math.cos(a) * rad * 0.64);
+      pl.rotation.y = a;
+      pl.rotation.x = -0.10;
+      armor.add(pl);
+    }
+    // Thin crimson leather lacing cord across each row seam
+    const lace = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.03, 0.008, 6, 18, Math.PI * 0.72), mats.crimsonWax);
+    lace.rotation.x = Math.PI / 2;
+    lace.rotation.z = -Math.PI * 0.86;
+    lace.scale.y = 0.64;
+    lace.position.set(0, ry - 0.042, 0);
+    armor.add(lace);
   }
-  for (let p = -3; p <= 3; p++) {
-    const strip = new THREE.Mesh(beveledBox(0.055, 0.20, 0.022, 0.005, 1), mats.leather);
-    strip.position.set(p * 0.072, -0.40, 0.13 - Math.abs(p) * 0.018); armor.add(strip);
+
+  // Gorget neck guard collar
+  const gorget = sh(new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.028, 8, 22, Math.PI), mats.gildedBronze));
+  gorget.rotation.x = Math.PI / 2 + 0.18;
+  gorget.position.set(0, 0.43, 0.02);
+  armor.add(gorget);
+
+  // 3-lame layered curved bronze shoulder pauldrons
+  for (const side of [-1, 1]) {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(side * 0.28, 0.34, 0.02);
+    pGroup.rotation.z = -side * 0.42;
+    for (let l = 0; l < 3; l++) {
+      const lame = sh(new THREE.Mesh(new THREE.SphereGeometry(0.135 + l * 0.014, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), l === 0 ? mats.gildedBronze : mats.bronze));
+      lame.position.set(side * l * 0.038, -l * 0.045, 0);
+      lame.rotation.z = -side * l * 0.18;
+      lame.scale.set(0.95, 0.78, 0.90);
+      pGroup.add(lame);
+    }
+    armor.add(pGroup);
+  }
+
+  // Waist leather belt + gilded bronze buckle + layered pteruges skirt strips
+  const belt = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.228, 0.235, 0.068, 20, 1, false, -Math.PI * 0.52, Math.PI * 1.04), mats.leather));
+  belt.scale.set(1.04, 1.0, 0.65);
+  belt.position.y = -0.26;
+  armor.add(belt);
+  const buckle = sh(new THREE.Mesh(beveledBox(0.085, 0.078, 0.028, 0.008), mats.gildedBronze));
+  buckle.position.set(0, -0.26, 0.16);
+  armor.add(buckle);
+
+  for (let p = -3.5; p <= 3.5; p += 1) {
+    const ang = p * 0.26;
+    const strip = sh(new THREE.Mesh(beveledBox(0.056, 0.22, 0.020, 0.005, 1), Math.round(p) % 2 === 0 ? mats.leather : mats.crimsonWax));
+    strip.position.set(Math.sin(ang) * 0.22, -0.40, Math.cos(ang) * 0.14);
+    strip.rotation.y = ang;
+    strip.rotation.x = 0.08;
+    armor.add(strip);
   }
   hullG.add(armor);
 
-  // Round bronze-rimmed wooden shield mounted beside armor
-  const shd = new THREE.Group(); shd.position.set(0.42, 0.72, 0.32); shd.rotation.y = -0.18;
-  const sDisc = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 24), mats.darkOak)); sDisc.rotation.x = Math.PI / 2;
-  shd.add(sDisc, new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.024, 8, 28), mats.bronze));
-  const boss = sh(new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), mats.gildedBronze)); boss.scale.z = 0.55; boss.position.z = 0.02; shd.add(boss);
+  // Full Visible Byzantine Round Wooden Shield angled cleanly toward camera!
+  const shd = new THREE.Group();
+  shd.position.set(0.32, 0.68, 0.42);
+  shd.rotation.y = -0.48;
+  const sDisc = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.042, 28), mats.darkOak));
+  sDisc.rotation.x = Math.PI / 2;
+  shd.add(sDisc);
+  shd.add(new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.026, 10, 30), mats.bronze));
+  // Painted crimson Byzantine cross emblem on shield face
+  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.56, 0.048), mats.crimsonWax);
+  const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.075, 0.048), mats.crimsonWax);
+  shd.add(crossV, crossH);
+  const boss = sh(new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), mats.gildedBronze));
+  boss.scale.z = 0.55; boss.position.z = 0.025;
+  shd.add(boss);
   hullG.add(shd);
+
+  // Opaque Dark-Charred Glowing Ember Patches clinging tight to hull & bronze scales
+  const oilDrips = [];
+  const dripMat = new THREE.MeshStandardMaterial({
+    color: 0x1a0b05, emissive: 0xff4808, emissiveIntensity: 0.0,
+    roughness: 0.82, metalness: 0.08, transparent: false,
+  });
+  const dripCoords = [
+    [-0.82, 0.22, 0.295, 0.036, 0.048],
+    [-0.64, 0.44, 0.295, 0.032, 0.044],
+    [-0.48, 0.86, 0.505, 0.030, 0.040],
+    [-0.36, 0.98, 0.515, 0.032, 0.038],
+    [-0.24, 1.08, 0.520, 0.028, 0.036],
+    [-0.56, 1.22, 0.440, 0.032, 0.034],
+    [-0.42, 0.72, 0.495, 0.030, 0.042],
+    [ 0.10, 0.66, 0.470, 0.028, 0.038],
+  ];
+  for (let i = 0; i < dripCoords.length; i++) {
+    const [dx, dy, dz, rx, ry] = dripCoords[i];
+    const dm = dripMat.clone();
+    const dGeo = new THREE.SphereGeometry(1, 10, 8);
+    const dp = dGeo.attributes.position;
+    for (let v = 0; v < dp.count; v++) {
+      const vx = dp.getX(v), vy = dp.getY(v), vz = dp.getZ(v);
+      const disp = 0.78 + 0.26 * Math.sin(vx * 5.2 + i * 1.9) * Math.cos(vy * 6.1 - i * 1.3) + 0.14 * Math.sin(vz * 7.4 + vx * 4.3);
+      dp.setXYZ(v, vx * disp, vy * disp, vz * disp);
+    }
+    dGeo.computeVertexNormals();
+    const mesh = new THREE.Mesh(dGeo, dm);
+    mesh.position.set(dx, dy, dz);
+    mesh.scale.set(rx, ry, 0.018);
+    mesh.visible = false;
+    hullG.add(mesh);
+    oilDrips.push({ mesh, mat: dm, baseRx: rx, baseRy: ry, idx: i });
+  }
+
   root.add(hullG);
 
-  // Grounded Left Timber Davit Boom + Pulley + Rope + Staved Oak Bucket
+  // Grounded Left Timber Davit Boom + Pulley + Rope meeting iron bail apex + Staved Oak Bucket
   const dCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-2.65, -2.15, 0.06), new THREE.Vector3(-2.55, 1.35, 0.06),
-    new THREE.Vector3(-1.90, 2.02, 0.10), new THREE.Vector3(-1.02, 2.12, 0.12),
+    new THREE.Vector3(-2.65, -2.20, 0.08), new THREE.Vector3(-2.55, 1.35, 0.08),
+    new THREE.Vector3(-1.90, 2.04, 0.12), new THREE.Vector3(-1.04, 2.14, 0.14),
   ]);
   root.add(sh(new THREE.Mesh(new THREE.TubeGeometry(dCurve, 22, 0.08, 10, false), mats.darkOak)));
   const brace = sh(new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.09, 0.09), mats.oak));
-  brace.position.set(-2.05, 1.56, 0.08); brace.rotation.z = 0.66; root.add(brace);
-  const pulley = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 14), mats.iron));
-  pulley.rotation.x = Math.PI / 2; pulley.position.set(-1.04, 2.04, 0.12); root.add(pulley);
-  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.56, 8), mats.rope);
-  rope.position.set(-1.04, 1.76, 0.12); root.add(rope);
+  brace.position.set(-2.05, 1.56, 0.10); brace.rotation.z = 0.66; root.add(brace);
+  const pulley = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.045, 14), mats.iron));
+  pulley.rotation.x = Math.PI / 2; pulley.position.set(-1.04, 2.06, 0.14); root.add(pulley);
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.44, 8), mats.rope);
+  rope.position.set(-1.04, 1.84, 0.14); root.add(rope);
 
-  const bucketPivot = new THREE.Group(); bucketPivot.position.set(-1.04, 1.46, 0.12);
+  const bucketPivot = new THREE.Group();
+  bucketPivot.position.set(-1.04, 1.46, 0.14);
   bucketPivot.add(sh(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.21, 0.44, 18, 1, true), mats.oak)));
-  const bBot = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 18), mats.darkOak)); bBot.position.y = -0.20; bucketPivot.add(bBot);
+  const bBot = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 18), mats.darkOak));
+  bBot.position.y = -0.20; bucketPivot.add(bBot);
   for (const [hy, hr] of [[0.15, 0.268], [-0.11, 0.225]]) {
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(hr, 0.016, 8, 24), mats.iron);
     hoop.rotation.x = Math.PI / 2; hoop.position.y = hy; bucketPivot.add(hoop);
   }
-  const bail = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.014, 6, 18, Math.PI), mats.iron); bail.position.y = 0.18; bucketPivot.add(bail);
-  const wDisc = new THREE.Mesh(new THREE.CircleGeometry(0.245, 18), mats.waterDisc); wDisc.rotation.x = -Math.PI / 2; wDisc.position.y = 0.11; bucketPivot.add(wDisc);
-  const bucketLipNode = new THREE.Object3D(); bucketLipNode.position.set(0.27, 0.18, 0); bucketPivot.add(bucketLipNode);
+  const bail = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.014, 6, 18, Math.PI), mats.iron);
+  bail.position.y = 0.18; bucketPivot.add(bail);
+  const wDisc = new THREE.Mesh(new THREE.CircleGeometry(0.245, 18), mats.waterDisc);
+  wDisc.rotation.x = -Math.PI / 2; wDisc.position.y = 0.11; bucketPivot.add(wDisc);
+  const bucketLipNode = new THREE.Object3D();
+  bucketLipNode.position.set(0.25, 0.18, 0);
+  bucketPivot.add(bucketLipNode);
   root.add(bucketPivot);
 
-  return { group: root, bucketPivot, bucketLipNode, kelps };
+  return { group: root, bucketPivot, bucketLipNode, kelps, oilDrips };
 }

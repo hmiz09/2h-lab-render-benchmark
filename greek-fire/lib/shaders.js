@@ -509,3 +509,313 @@ export function createAmbientParticles(count = 64, color = 0xe88b38, seed = 700,
   }
   return { group, update };
 }
+
+// ---------------------------------------------------------------------------
+// 7. Continuous Glossy Pouring Water Stream + Splash Crown + Ripple Rings (S2)
+// ---------------------------------------------------------------------------
+const WATER_STREAM_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormalV;
+  varying vec3 vViewPos;
+  uniform vec3 uStart;
+  uniform vec3 uEnd;
+  uniform float uTime;
+  uniform float uFlow;
+
+  void main() {
+    float s = 1.0 - uv.y; // 0 = bucket lip, 1 = water impact
+    vUv = vec2(uv.x, s);
+
+    float cx = mix(uStart.x, uEnd.x, s);
+    float cy = mix(uStart.y, uEnd.y, s * s);
+    float cz = mix(uStart.z, uEnd.z, s);
+    vec3 center = vec3(cx, cy, cz);
+
+    vec3 tang = normalize(vec3(uEnd.x - uStart.x, 2.0 * s * (uEnd.y - uStart.y) - 0.001, uEnd.z - uStart.z));
+    vec3 up = abs(tang.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 sideA = normalize(cross(tang, up));
+    vec3 sideB = normalize(cross(tang, sideA));
+
+    float ang = uv.x * 6.2831853;
+    float baseR = mix(0.086, 0.040, pow(s, 0.65));
+    float ripple = 1.0 + 0.16 * sin(s * 18.0 - uTime * 16.0 + ang * 2.0)
+                       + 0.09 * cos(s * 29.0 - uTime * 23.0 - ang * 3.0);
+    float r = baseR * ripple * mix(0.35, 1.0, uFlow);
+
+    vec3 nObj = sideA * cos(ang) + sideB * sin(ang);
+    vec3 worldP = center + nObj * r;
+    vec4 mvPos = modelViewMatrix * vec4(worldP, 1.0);
+    vViewPos = -mvPos.xyz;
+    vNormalV = normalize(normalMatrix * nObj);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const WATER_STREAM_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormalV;
+  varying vec3 vViewPos;
+  uniform float uTime;
+  uniform float uFlow;
+
+  void main() {
+    float s = vUv.y;
+    float a = vUv.x * 6.2831853;
+    vec3 N = normalize(vNormalV);
+    vec3 V = normalize(vViewPos);
+    float fres = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+
+    float streak1 = sin(a * 5.0 + s * 10.0) * 0.5 + 0.5;
+    float streak2 = sin(s * 26.0 - uTime * 22.0 + streak1 * 2.2) * 0.5 + 0.5;
+    float foam = smoothstep(0.58, 0.96, streak1 * 0.55 + streak2 * 0.45) * (0.35 + 0.65 * s);
+
+    vec3 deepWater = vec3(0.24, 0.64, 0.82);
+    vec3 skySheen  = vec3(0.76, 0.94, 1.00);
+    vec3 fireHint  = vec3(1.00, 0.66, 0.34);
+
+    vec3 col = mix(deepWater, skySheen, clamp(fres * 0.85 + foam * 0.65, 0.0, 1.0));
+    float lowerGlow = smoothstep(0.42, 0.98, s) * (0.55 + 0.45 * sin(uTime * 15.0));
+    col = mix(col, fireHint, lowerGlow * 0.38);
+
+    float edgeFade = smoothstep(0.0, 0.06, s);
+    float alpha = clamp((0.52 + fres * 0.38 + foam * 0.35) * uFlow * edgeFade, 0.0, 0.92);
+    if (alpha < 0.03) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+export function createPouringWaterStream3D(seed = 245) {
+  const group = new THREE.Group();
+  const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 20, 32, true);
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: WATER_STREAM_VERT,
+    fragmentShader: WATER_STREAM_FRAG,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uStart: { value: new THREE.Vector3(-0.9, 1.4, 0.14) },
+      uEnd: { value: new THREE.Vector3(-0.34, 0.02, 0.14) },
+      uTime: { value: 0 },
+      uFlow: { value: 0 },
+    },
+  });
+  const stream = new THREE.Mesh(cylGeo, mat);
+  stream.frustumCulled = false;
+  group.add(stream);
+
+  const sprayTex = makeRadialTex([
+    [0.0, 'rgba(240,252,255,0.95)'],
+    [0.45, 'rgba(130,210,235,0.68)'],
+    [1.0, 'rgba(40,120,160,0.0)'],
+  ]);
+  const sprays = [];
+  for (let i = 0; i < 32; i++) {
+    const sm = new THREE.SpriteMaterial({ map: sprayTex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(sm);
+    group.add(sp);
+    const ang = lerp(-1.15, 1.15, hash(seed + i * 3.1));
+    sprays.push({
+      sp, sm,
+      phase: hash(seed + i * 7.7),
+      vx: Math.sin(ang) * (0.55 + hash(seed + i * 5.3) * 0.65),
+      vy: 0.72 + hash(seed + i * 11.1) * 0.68,
+      vz: Math.cos(ang) * 0.25 - 0.1,
+      size: 0.042 + hash(seed + i * 17.3) * 0.048,
+    });
+  }
+
+  const rings = [];
+  for (let i = 0; i < 3; i++) {
+    const rm = new THREE.MeshBasicMaterial({ color: 0xbdeeff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const rg = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.23, 32), rm);
+    rg.rotation.x = -Math.PI / 2;
+    group.add(rg);
+    rings.push({ rg, rm, phase: i / 3 });
+  }
+
+  function update(t, startPt, endPt, flow = 1.0) {
+    const f = clamp(flow);
+    group.visible = f > 0.02;
+    if (!group.visible) return;
+    mat.uniforms.uStart.value.copy(startPt);
+    mat.uniforms.uEnd.value.copy(endPt);
+    mat.uniforms.uTime.value = t;
+    mat.uniforms.uFlow.value = f;
+
+    for (let i = 0; i < sprays.length; i++) {
+      const k = sprays[i];
+      const u = (t * 2.1 + k.phase) % 1.0;
+      k.sp.position.set(
+        endPt.x + k.vx * u * 0.58,
+        endPt.y + k.vy * u - 1.05 * u * u,
+        endPt.z + k.vz * u * 0.45
+      );
+      k.sp.scale.setScalar(k.size * (1.2 - u * 0.55) * f);
+      k.sm.opacity = Math.sin(u * Math.PI) * 0.85 * f;
+    }
+    for (let i = 0; i < rings.length; i++) {
+      const r = rings[i];
+      const u = (t * 1.15 + r.phase) % 1.0;
+      const sc = lerp(0.45, 3.1, u);
+      r.rg.position.set(endPt.x, endPt.y + 0.015, endPt.z);
+      r.rg.scale.set(sc, sc, 1);
+      r.rm.opacity = (1.0 - u) * 0.58 * f;
+    }
+  }
+  return { group, update };
+}
+
+// ---------------------------------------------------------------------------
+// 8. Wavy 3D Cutaway Water Volume + Caustic Rays + Firelight Refraction (S2)
+// ---------------------------------------------------------------------------
+export function createCutawayWaterVolume3D({ width = 9.5, depth = 3.6, height = 2.25 } = {}) {
+  const group = new THREE.Group();
+  const frontZ = depth * 0.5 - 0.35;
+
+  const topGeo = new THREE.PlaneGeometry(width, depth, 72, 24);
+  topGeo.rotateX(-Math.PI / 2);
+  const topMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uFirePos: { value: new THREE.Vector3(-0.3, 0.2, 0.14) },
+      uFirePower: { value: 0.7 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vWp;
+      void main() {
+        vec3 p = position;
+        p.y += sin(p.x * 2.3 + uTime * 2.8) * 0.042
+             + cos(p.z * 3.1 - uTime * 2.2) * 0.025
+             + sin(p.x * 5.2 - uTime * 3.9 + p.z * 2.0) * 0.014;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        vWp = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uFirePos;
+      uniform float uFirePower;
+      varying vec3 vWp;
+      void main() {
+        float rip = sin(vWp.x * 6.5 + uTime * 3.2) * cos(vWp.z * 5.8 - uTime * 2.6) * 0.5 + 0.5;
+        vec3 col = mix(vec3(0.05, 0.22, 0.31), vec3(0.18, 0.48, 0.62), rip * 0.65);
+        float dF = length(vWp.xz - uFirePos.xz);
+        float fg = exp(-dF * 0.95) * (0.65 + 0.35 * sin(uTime * 14.0 + rip * 4.0));
+        col += vec3(1.0, 0.48, 0.12) * fg * 0.85 * uFirePower;
+        gl_FragColor = vec4(col, 0.78);
+      }
+    `,
+  });
+  const topMesh = new THREE.Mesh(topGeo, topMat);
+  topMesh.position.set(0, 0.0, -0.35);
+  group.add(topMesh);
+
+  const frontGeo = new THREE.PlaneGeometry(width, height, 84, 24);
+  frontGeo.translate(0, -height * 0.5, 0);
+  const frontMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uFireX: { value: -0.3 },
+      uFirePower: { value: 0.7 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vWorldX;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float topW = sin(p.x * 2.3 + uTime * 2.8) * 0.042 + sin(p.x * 5.2 - uTime * 3.9) * 0.014;
+        p.y += topW * uv.y;
+        vWorldX = p.x;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uFireX, uFirePower;
+      varying vec2 vUv;
+      varying float vWorldX;
+      void main() {
+        float y = vUv.y;
+        vec3 topCol = vec3(0.08, 0.34, 0.46);
+        vec3 botCol = vec3(0.02, 0.09, 0.15);
+        vec3 col = mix(botCol, topCol, pow(y, 0.85));
+
+        float ray1 = pow(max(0.0, sin((vWorldX + y * 0.85) * 4.2 + uTime * 1.1) * 0.5 + 0.5), 5.0);
+        float ray2 = pow(max(0.0, sin((vWorldX + y * 0.65) * 7.8 - uTime * 1.6) * 0.5 + 0.5), 6.0);
+        col += vec3(0.28, 0.66, 0.82) * (ray1 * 0.24 + ray2 * 0.14) * smoothstep(0.05, 0.98, y);
+
+        float dx = abs(vWorldX - uFireX);
+        float fg = exp(-dx * 0.85) * pow(y, 1.6) * (0.72 + 0.28 * sin(uTime * 15.0 + vWorldX * 5.0));
+        col += vec3(1.0, 0.46, 0.10) * fg * 0.42 * uFirePower;
+
+        float men = exp(-pow((1.0 - y) / 0.018, 2.0));
+        col = mix(col, vec3(0.72, 0.94, 1.0), men * 0.80);
+
+        float alpha = mix(0.68, 0.42, y * 0.5) + men * 0.22;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+      }
+    `,
+  });
+  const frontMesh = new THREE.Mesh(frontGeo, frontMat);
+  frontMesh.position.set(0, 0.0, frontZ);
+  group.add(frontMesh);
+
+  function update(t, firePos, firePower = 0.7) {
+    topMat.uniforms.uTime.value = t;
+    topMat.uniforms.uFirePower.value = clamp(firePower);
+    if (firePos) topMat.uniforms.uFirePos.value.copy(firePos);
+    frontMat.uniforms.uTime.value = t;
+    frontMat.uniforms.uFirePower.value = clamp(firePower);
+    if (firePos) frontMat.uniforms.uFireX.value = firePos.x;
+  }
+  return { group, update };
+}
+
+// ---------------------------------------------------------------------------
+// 9. Dark Oily Combustion Smoke Plume (Rising off Burning Armor / Oak Hull)
+// ---------------------------------------------------------------------------
+export function createOilSmokePlume(count = 20, seed = 295, spreadX = 0.95, riseH = 1.65) {
+  const tex = makeRadialTex([
+    [0.0, 'rgba(26,20,17,0.68)'],
+    [0.45, 'rgba(24,18,15,0.34)'],
+    [1.0, 'rgba(14,10,8,0.0)'],
+  ]);
+  const group = new THREE.Group();
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    const sm = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(sm);
+    group.add(sp);
+    items.push({
+      sp, sm,
+      ox: (hash(seed + i * 3.7) - 0.5) * spreadX,
+      oz: (hash(seed + i * 7.1) - 0.5) * 0.25,
+      phase: hash(seed + i * 11.3),
+      speed: 0.30 + hash(seed + i * 17.9) * 0.26,
+      size: 0.38 + hash(seed + i * 23.3) * 0.42,
+    });
+  }
+  function update(t, intensity = 1.0) {
+    group.visible = intensity > 0.02;
+    if (!group.visible) return;
+    for (let i = 0; i < items.length; i++) {
+      const k = items[i];
+      const u = (t * k.speed + k.phase) % 1.0;
+      k.sp.position.set(
+        k.ox + Math.sin(t * 1.4 + i) * 0.16 + u * 0.28,
+        u * riseH,
+        k.oz
+      );
+      const sc = k.size * lerp(0.55, 1.95, u) * intensity;
+      k.sp.scale.set(sc, sc * 0.88, 1);
+      k.sm.opacity = Math.sin(u * Math.PI) * 0.58 * intensity;
+    }
+  }
+  return { group, update };
+}
