@@ -126,6 +126,13 @@ function beam(a,b,r=0.02,c=MINT,op=0.75){
   o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
   return o;
 }
+// True if segment a-b passes through sphere (center,r) — beam would pierce the planet.
+function segHitsSphere(a,b,center,r){
+  const ab=new THREE.Vector3().subVectors(b,a);
+  const t=clamp(new THREE.Vector3().subVectors(center,a).dot(ab)/ab.lengthSq(),0,1);
+  const closest=a.clone().addScaledVector(ab,t);
+  return closest.distanceTo(center)<r*0.995;
+}
 function packet(r=0.05,c=0xbfffe9){const g=new THREE.Group();
   g.add(new THREE.Mesh(new THREE.SphereGeometry(r,12,10),glowMat(c,1)));
   const halo=new THREE.Mesh(new THREE.SphereGeometry(r*2.6,12,10),glowMat(c,0.18));g.add(halo);return g}
@@ -430,9 +437,13 @@ function scene2(t,dur){
   for(let i=0;i<7;i++){const s=makeSat(0.62);scene.add(s);leoSats.push(s)}
   // GEO sat slow, far top
   const geoSat=makeSat(1.25);scene.add(geoSat);
-  const home=new THREE.Vector3(1.8,3.35,0.5); // point on earth surface-ish
-  const homeDish=makeDish(0.55);homeDish.position.copy(home);homeDish.rotation.set(-0.6,0.3,0);scene.add(homeDish);
-  const homeGlow=packet(0.09,YEL);homeGlow.position.copy(home).add(new THREE.Vector3(0,0.5,0));scene.add(homeGlow);
+  // home point exactly ON the earth surface (front-top hemisphere, facing camera)
+  const homeDir=new THREE.Vector3(0.22,0.82,0.53).normalize();
+  const home=earthG.position.clone().addScaledVector(homeDir,7);
+  const homeTop=home.clone().addScaledVector(homeDir,0.55);
+  const homeDish=makeDish(0.55);homeDish.position.copy(home);
+  homeDish.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),homeDir);scene.add(homeDish);
+  const homeGlow=packet(0.09,YEL);homeGlow.position.copy(homeTop);scene.add(homeGlow);
   // paths updated per frame below via stored refs
   const dyn=new THREE.Group();scene.add(dyn);
   const p=ease(seg(t,0,dur));
@@ -447,16 +458,27 @@ function scene2(t,dur){
     s.position.copy(earthG.position).add(local);
     s.rotation.set(0.4,-a,0.25);
   });
-  geoSat.position.set(-7.0+Math.sin(t*0.05)*0.5,10.2,-9);geoSat.rotation.set(0.3,0.55,0.15);
-  // beams: nearest LEO (index by phase) + GEO, packets with very different speeds
-  const hero=leoSats[0];
-  dyn.add(beam(hero.position,home.clone().add(new THREE.Vector3(0,0.55,0)),0.05,MINT,0.9));
-  dyn.add(beam(hero.position,home.clone().add(new THREE.Vector3(0,0.55,0)),0.17,MINT,0.22));
-  dyn.add(beam(geoSat.position,home.clone().add(new THREE.Vector3(0,0.55,0)),0.04,0xffb340,0.65));
-  for(let i=0;i<5;i++){const pk=packet(0.085);const f=((t*1.5)+i*0.2)%1;
-    pk.position.lerpVectors(hero.position,home,f);dyn.add(pk)}
-  for(let i=0;i<3;i++){const pk=packet(0.1,0xffd9a0);const f=((t*0.16)+i*0.33)%1;
-    pk.position.lerpVectors(geoSat.position,home,f);dyn.add(pk)}
+  geoSat.position.set(-9.5+Math.sin(t*0.05)*0.5,10.2,1.5);geoSat.rotation.set(0.3,0.55,0.15);
+  // Beam only from a satellite with clear line of sight to home (never through Earth).
+  // Handover: nearest visible LEO sat takes over as others pass behind the planet.
+  let hero=null,heroDist=1e9;
+  for(const s of leoSats){
+    if(segHitsSphere(s.position,homeTop,earthG.position,7))continue;
+    if(segHitsSphere(camera.position,s.position,earthG.position,7))continue; // sat must be visible, not behind limb
+    const d=s.position.distanceTo(homeTop);
+    if(d<heroDist){heroDist=d;hero=s}
+  }
+  if(hero){
+    dyn.add(beam(hero.position,homeTop,0.05,MINT,0.9));
+    dyn.add(beam(hero.position,homeTop,0.17,MINT,0.22));
+    for(let i=0;i<5;i++){const pk=packet(0.085);const f=((t*1.5)+i*0.2)%1;
+      pk.position.lerpVectors(hero.position,homeTop,f);dyn.add(pk)}
+  }
+  if(!segHitsSphere(geoSat.position,homeTop,earthG.position,7)){
+    dyn.add(beam(geoSat.position,homeTop,0.04,0xffb340,0.65));
+    for(let i=0;i<3;i++){const pk=packet(0.1,0xffd9a0);const f=((t*0.16)+i*0.33)%1;
+      pk.position.lerpVectors(geoSat.position,homeTop,f);dyn.add(pk)}
+  }
 }
 
 /* ================= SCENE 3: phased array + mesh + laser ================= */
@@ -498,8 +520,9 @@ function scene3(t,dur){
       const drift=Math.sin(t*0.32+i*1.3)*0.55;
       s.position.set(-8+col*8+drift,7.8-row*2.9+Math.cos(t*0.4+i)*0.3,-3-row*2.0);
       s.rotation.set(0.35,Math.sin(t*0.25+i)*0.3,0.18);scene.add(s);sats.push(s)}
-    // laser links (grid) with traveling packets
+    // laser links (grid) with traveling packets — skip any link that would pierce Earth
     const link=(a,b,hot)=>{
+      if(segHitsSphere(a.position,b.position,earthG.position,15))return;
       scene.add(beam(a.position,b.position,hot?0.035:0.018,hot?0x7dffd4:MINT,hot?0.95:0.4));
       if(hot)for(let j=0;j<3;j++){const pk=packet(0.065);const f=((t*2.1)+j/3)%1;
         pk.position.lerpVectors(a.position,b.position,f);scene.add(pk)}
@@ -516,9 +539,12 @@ function scene3(t,dur){
       for(let j=0;j<6;j++){const led=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8),
         glowMat(j%3?MINT:YEL,0.95));led.position.set(-2.28+i*0.78,-0.1+j*0.22,0.68);gs.add(led)}}
     scene.add(gs);
-    scene.add(beam(sats[8].position,new THREE.Vector3(4.6,-1.7,2.5),0.05,MINT,0.9));
-    for(let j=0;j<4;j++){const pk=packet(0.07);const f=((t*1.7)+j/4)%1;
-      pk.position.lerpVectors(sats[8].position,new THREE.Vector3(4.6,-1.7,2.5),f);scene.add(pk)}
+    const gsTop=new THREE.Vector3(4.6,-1.7,2.5);
+    if(!segHitsSphere(sats[8].position,gsTop,earthG.position,15)){
+      scene.add(beam(sats[8].position,gsTop,0.05,MINT,0.9));
+      for(let j=0;j<4;j++){const pk=packet(0.07);const f=((t*1.7)+j/4)%1;
+        pk.position.lerpVectors(sats[8].position,gsTop,f);scene.add(pk)}
+    }
     const p=ease(seg(t,dur*0.46,dur));
     camera.position.set(lerp(-3.8,3.4,p),lerp(5.6,4.0,p),lerp(25,22,p));
     camera.lookAt(0,3.8,-2);
