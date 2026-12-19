@@ -1,32 +1,37 @@
-name: Render benchmark (Three.js PBR, parallel shards)
+name: Render Greek Fire 2HLAB (Full 3D Three.js PBR, 16 shards)
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   render:
-    name: scene ${{ matrix.scene }} shard ${{ matrix.shard }}
+    name: ${{ matrix.name }} shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { scene: 0, dur: 13.22, shard: 0 }
-          - { scene: 0, dur: 13.22, shard: 1 }
-          - { scene: 1, dur: 15.36, shard: 0 }
-          - { scene: 1, dur: 15.36, shard: 1 }
-          - { scene: 2, dur: 19.44, shard: 0 }
-          - { scene: 2, dur: 19.44, shard: 1 }
-          - { scene: 3, dur: 14.61, shard: 0 }
-          - { scene: 3, dur: 14.61, shard: 1 }
-          - { scene: 4, dur: 13.97, shard: 0 }
-          - { scene: 4, dur: 13.97, shard: 1 }
-          - { scene: 5, dur: 13.90, shard: 0 }
-          - { scene: 5, dur: 13.90, shard: 1 }
-          - { scene: 6, dur: 11.79, shard: 0 }
-          - { scene: 6, dur: 11.79, shard: 1 }
+          - { scene: 0, name: shot_01_hook,    frames: 357, shard: 0 }
+          - { scene: 0, name: shot_01_hook,    frames: 357, shard: 1 }
+          - { scene: 1, name: shot_02_physics, frames: 421, shard: 0 }
+          - { scene: 1, name: shot_02_physics, frames: 421, shard: 1 }
+          - { scene: 2, name: shot_03_siege,   frames: 428, shard: 0 }
+          - { scene: 2, name: shot_03_siege,   frames: 428, shard: 1 }
+          - { scene: 3, name: shot_04_siphon,  frames: 480, shard: 0 }
+          - { scene: 3, name: shot_04_siphon,  frames: 480, shard: 1 }
+          - { scene: 4, name: shot_05_secret,  frames: 327, shard: 0 }
+          - { scene: 4, name: shot_05_secret,  frames: 327, shard: 1 }
+          - { scene: 5, name: shot_06_chem,    frames: 414, shard: 0 }
+          - { scene: 5, name: shot_06_chem,    frames: 414, shard: 1 }
+          - { scene: 6, name: shot_07_lost,    frames: 382, shard: 0 }
+          - { scene: 6, name: shot_07_lost,    frames: 382, shard: 1 }
+          - { scene: 7, name: shot_08_modern,  frames: 407, shard: 0 }
+          - { scene: 7, name: shot_08_modern,  frames: 407, shard: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +43,7 @@ jobs:
       - name: Render shard
         run: |
           echo "runner: $(nproc) vCPU, $(free -g | awk '/^Mem:/{print $2}') GB RAM"
-          time node three/render.js ${{ matrix.scene }} ${{ matrix.dur }} ${{ matrix.shard }} 2
+          time node greek-fire/render.js ${{ matrix.scene }} ${{ matrix.frames }} ${{ matrix.shard }} 2
           ls footage/scene$(( ${{ matrix.scene }} + 1 )) | wc -l
       - uses: actions/upload-artifact@v4
         with:
@@ -47,26 +52,43 @@ jobs:
           retention-days: 3
 
   assemble:
-    name: assemble clips
+    name: encode clips & publish release
     needs: render
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: frames-*
           merge-multiple: true
           path: footage
-      - name: Encode clips
+      - name: Encode 8 Motlab-ready MP4 clean plates
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           mkdir -p clips
-          for i in 1 2 3 4 5 6 7; do
-            echo "scene$i frames: $(ls footage/scene$i | wc -l)"
-            ffmpeg -v error -y -framerate 30 -i footage/scene$i/frame_%04d.jpg -c:v libx264 -pix_fmt yuv420p -crf 17 -preset medium -r 30 clips/clip$i.mp4
+          NAMES=("shot_01_hook" "shot_02_physics" "shot_03_siege" "shot_04_siphon" "shot_05_secret" "shot_06_chem" "shot_07_lost" "shot_08_modern")
+          for i in 0 1 2 3 4 5 6 7; do
+            idx=$((i + 1))
+            name="${NAMES[$i]}"
+            echo "$name (scene$idx) frames: $(ls footage/scene$idx | wc -l)"
+            ffmpeg -v error -y -framerate 30 -i "footage/scene$idx/frame_%04d.jpg" \
+              -vf "scale=in_range=full:out_range=tv,format=yuv420p" \
+              -c:v libx264 -crf 16 -preset medium \
+              -g 15 -keyint_min 15 \
+              -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+              -r 30 -an -movflags +faststart "clips/$name.mp4"
           done
           ls -lh clips/
       - uses: actions/upload-artifact@v4
         with:
-          name: clips
+          name: greek-fire-clips
           path: clips/
           retention-days: 7
+      - name: Publish Release greek-fire-clips
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete greek-fire-clips -y 2>/dev/null || true
+          gh release create greek-fire-clips clips/*.mp4 \
+            --title "Greek Fire 2HLAB Stage 1 (Full 3D Three.js PBR)" \
+            --notes "16-shard parallel GitHub Actions render (1080x1920 @ 30fps, exact frame counts locked for Motlab Stage 2)"

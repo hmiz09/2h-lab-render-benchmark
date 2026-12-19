@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>2HLAB Greek Fire — Full 3D Three.js PBR (Cloud Render)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #090706; overflow: hidden; }
+  canvas { display: block; width: 1080px; height: 1920px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "../three/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { buildGreekFireScenes } from './lib/scenes.js';
+
+const W = 1080, H = 1920;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.05, 180);
+
+// Offline procedural studio PMREM environment for crisp metallic bronze/steel reflections
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.background = new THREE.Color(0x282420);
+const envLights = [
+  [0xffe6c0, 8, [6, 8, 6]],
+  [0x6ea8d6, 5, [-7, 5, 4]],
+  [0xff8e3c, 6, [0, -2, -6]],
+];
+for (const [col, sz, pos] of envLights) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
+  m.position.set(...pos); m.lookAt(0, 0, 0); envScene.add(m);
+}
+scene.environment = pmrem.fromScene(envScene, 0.06).texture;
+scene.environmentIntensity = 0.55;
+
+const engine = buildGreekFireScenes(scene, renderer);
+window.__box3Check = Boolean(engine.box3Pass);
+window.renderScene = function renderScene(idx, t, dur) {
+  engine.renderScene(idx, t, dur, camera);
+  renderer.render(scene, camera);
+};
+
+// Warm up shaders with 1 draw
+window.renderScene(0, 0.0, 11.9);
+window.__ready = true;
+</script>
+</body>
+</html>
