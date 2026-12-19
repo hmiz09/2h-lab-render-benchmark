@@ -1,0 +1,44 @@
+name: Blender render benchmark
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    name: ${{ matrix.engine }} shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [CYCLES, EEVEE]
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: blender-dist
+          key: blender-4.5.3-linux-x64
+      - name: Download Blender
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          curl -sL -o blender.tar.xz https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz
+          mkdir blender-dist
+          tar -xf blender.tar.xz -C blender-dist --strip-components=1
+      - name: Install GL libs for Eevee
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1 libegl1 libxkbcommon0 > /dev/null
+      - name: Build scene
+        run: ./blender-dist/blender -b --factory-startup --python blender/scene.py -- ${{ matrix.engine }}
+      - name: Render shard frames
+        run: |
+          START=$(( ${{ matrix.shard }} * 24 + 1 ))
+          END=$(( START + 23 ))
+          mkdir -p frames
+          echo "Rendering ${{ matrix.engine }} frames $START-$END"
+          time xvfb-run -a ./blender-dist/blender -b blender/bench.blend -o frames/frame_#### -F PNG -s $START -e $END -a
+          ls frames | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender-${{ matrix.engine }}-${{ matrix.shard }}
+          path: frames/
