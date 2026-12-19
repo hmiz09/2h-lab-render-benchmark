@@ -15,9 +15,9 @@ const server=http.createServer((req,res)=>{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const port=server.address().port;
   const browser=await puppeteer.launch({headless:true,
-    args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--window-size=720,1280']});
+    args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--window-size=1080,1920']});
   const page=await browser.newPage();
-  await page.setViewport({width:720,height:1280,deviceScaleFactor:1});
+  await page.setViewport({width:1080,height:1920,deviceScaleFactor:1});
   page.on('pageerror',e=>console.log('[pageerror]',e.message));
   await page.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:'networkidle0',timeout:60000});
   await page.waitForFunction('window.__ready===true',{timeout:30000});

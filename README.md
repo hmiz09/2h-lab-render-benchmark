@@ -14,3 +14,9 @@ scene 1–7 = 192,7 + 119,9 + 142,5 + 116,8 + 160,6 + 161,3 + 157,8 detik
 - Per-frame juga ±2,5× lebih cepat dari VM lokal (mis. scene 1: 0,20 vs 0,49 dtk/frame).
 - Klip hasil identik ukuran & durasinya dengan render lokal.
 - Kesimpulan: ±6–7× lebih cepat dari render berurutan di VM 4 vCPU tanpa GPU.
+
+## v3 semi-realistis (2026-12-19)
+Scene yang sama, ditingkatkan: render 1080×1920 penuh, tekstur PBR prosedural
+(plester, kayu, genteng, kain sofa, karpet, rumput, tanah, aspal, fasad gedung,
+logam brushed, sel surya ber-busbar), shadow map PCFSoft, interior rumah lebih
+rinci, lingkungan/pohon/awan/sungai/lalu lintas/burung fajar.
