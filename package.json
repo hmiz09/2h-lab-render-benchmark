@@ -1,0 +1,1 @@
+{"dependencies":{"puppeteer":"^25.19.0"},"description":"Benchmark: Three.js PBR video frames rendered in parallel on GitHub Actions","name":"2h-lab-render-benchmark","private":true,"version":"1.0.0"}
